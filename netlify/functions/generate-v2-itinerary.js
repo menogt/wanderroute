@@ -1,9 +1,17 @@
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
 // Free Groq backups, tried in order. Each model has its own free limit (8K tokens a minute, checked
 // 21 Nov 2026), so each adds about one full plan a minute. Llama 3.x and Qwen3-32B were shut down in 2026.
 const FALLBACK_MODELS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+// Gemini goes first when GEMINI_API_KEY is set: its free tier (checked 5 Dec 2026) allows 15 requests a minute,
+// 500 a day and 250K tokens a minute for flash-lite, so long trips and bursts fit. gemini-3.5-flash allows only
+// 20 requests a day, so it is not a default. GEMINI_MODEL: "none" to disable, or a comma-separated list.
+const GEMINI_MODELS = ["gemini-3.5-flash-lite"];
+// Groq's free tier counts the prompt plus the reply allowance against 8,000 tokens a minute per model;
+// a request bigger than that is refused outright, so long trips skip Groq instead of waiting to fail.
+const GROQ_REQUEST_TOKEN_LIMIT = 7_800;
 // The browser gives up after 25 s; finish every provider attempt inside that.
 const DEADLINE_MS = 22_000;
 const FIRST_PROVIDER_TIMEOUT_MS = 14_000;
@@ -96,19 +104,35 @@ function repairModel(value, request) {
   return { plan: { schemaVersion: 2, routeConceptId: request.routeConceptId, days }, repairs };
 }
 
+/** Room for the reply: about 220 tokens a day (picks, a note, descriptions) plus the JSON frame. */
+function replyTokens(request) {
+  return Math.min(8_000, 1_200 + 220 * request.days.length);
+}
+
+/** A rough prompt size in tokens; place IDs are long, so count about one token per 3 characters. */
+const promptTokens = text => Math.ceil(text.length / 3) + 40;
+
 function prompt(request) {
   // chooseUpTo must match the per-day limit enforced by validateModel and the client.
   const days = request.days.map((day, index) => ({ day: day.day, city: day.city, places: day.places,
     ...(pinnedIds(day).length ? { alreadyIncluded: pinnedIds(day) } : {}), chooseUpTo: openSlots(request, index) }));
   return `Select activities for a Sri Lanka trip. You must use only place IDs listed for each day. The fixed route and days must not change. Do not invent opening hours, transport times, prices, bookings or availability. Do not schedule times. Keep notes and descriptions concise. Interests: ${request.interests.join(", ")}. Pace: ${request.pace ?? "BALANCED"}.\n` +
     JSON.stringify({ routeConceptId: request.routeConceptId, days }) +
-    `\nReturn JSON only: {"schemaVersion":2,"routeConceptId":"same ID","days":[{"day":1,"placeIds":["allowed ID"],"note":"short note","descriptions":[{"placeId":"allowed ID","text":"why it fits"}]}]}. Include every day exactly once. Never repeat a place on another day; leave open time when unique options run out. For each day select zero to chooseUpTo IDs, never more. alreadyIncluded IDs are places the traveller chose for that day: never put them in placeIds, but do write a description for each of them.`;
+    `\nReturn JSON only: {"schemaVersion":2,"routeConceptId":"same ID","days":[{"day":1,"placeIds":["allowed ID"],"note":"short note","descriptions":[{"placeId":"allowed ID","text":"why it fits"}]}]}. Include every day exactly once. Never repeat a place on another day; leave open time when unique options run out. For each day select exactly chooseUpTo IDs when that many unused places are listed for it, so every sightseeing day is full; select fewer only when the list runs out, and never more than chooseUpTo. alreadyIncluded IDs are places the traveller chose for that day: never put them in placeIds, but do write a description for each of them.`;
 }
 
 /** Model-specific options: gpt-oss takes low/medium/high; Qwen takes "none" and needs hidden reasoning for JSON mode. */
 function groqOptions(model) {
   return model.startsWith("qwen/") ? { model, reasoning_effort: "none", reasoning_format: "hidden" }
     : { model, reasoning_effort: "low" };
+}
+
+/** GEMINI_MODEL: unset for the default, "none" to disable, or a comma-separated list of models. */
+function geminiModels() {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  if (configured === "none") return [];
+  const models = configured ? configured.split(",").map(model => model.trim()).filter(Boolean) : GEMINI_MODELS;
+  return [...new Set(models)];
 }
 
 /** GROQ_FALLBACK_MODEL: unset for the defaults, "none" to disable, or a comma-separated list of models. */
@@ -120,15 +144,19 @@ function groqBackups() {
 }
 
 /**
- * Groq first (free tier). Groq rate limits are per model, so backup Groq models absorb bursts
- * (several people generating in the same minute) at no cost.
+ * Gemini first (free tier, handles 14 to 21 day trips and bursts), then Groq (free tier; its limits are per
+ * model, so the backup Groq models absorb bursts), all at no cost.
  * OpenRouter is an optional paid fallback, used only when OPENROUTER_API_KEY is set.
  */
 function providers() {
   const list = [];
+  const gemini = process.env.GEMINI_API_KEY?.trim();
+  if (gemini) for (const model of geminiModels()) list.push({ name: `gemini:${model}`, url: GEMINI_URL, key: gemini,
+    extra: { model, reasoning_effort: "low" }, errorCode: "GEMINI_API_ERROR", timeoutCode: "GEMINI_TIMEOUT" });
   const groq = process.env.GROQ_API_KEY?.trim();
   if (groq) for (const model of [MODEL, ...groqBackups()]) list.push({ name: model === MODEL ? "groq" : `groq:${model}`,
-    url: GROQ_URL, key: groq, extra: groqOptions(model), errorCode: "GROQ_API_ERROR", timeoutCode: "GROQ_TIMEOUT" });
+    url: GROQ_URL, key: groq, extra: groqOptions(model), errorCode: "GROQ_API_ERROR", timeoutCode: "GROQ_TIMEOUT",
+    requestTokenLimit: GROQ_REQUEST_TOKEN_LIMIT });
   const openrouter = process.env.OPENROUTER_API_KEY?.trim();
   if (openrouter) list.push({ name: "openrouter", url: OPENROUTER_URL, key: openrouter,
     extra: { model: process.env.OPENROUTER_MODEL?.trim() || MODEL, reasoning: { effort: "low" },
@@ -140,16 +168,24 @@ function providers() {
 const unavailable = { error: "Itinerary suggestions are unavailable." };
 
 async function attempt(provider, request, timeoutMs) {
+  const text = prompt(request);
+  let maxTokens = replyTokens(request);
+  if (provider.requestTokenLimit) {
+    // Use whatever room the free limit leaves, but skip when even a short reply would not fit.
+    const room = provider.requestTokenLimit - promptTokens(text);
+    if (room < 400 + 120 * request.days.length) return { status: 502, payload: { code: "REQUEST_TOO_LARGE", ...unavailable }, skipped: true };
+    maxTokens = Math.min(maxTokens, room);
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
     response = await fetch(provider.url, { method: "POST", signal: controller.signal,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.key}`, ...(provider.headers ?? {}) },
-      body: JSON.stringify({ ...provider.extra, temperature: 0.2, max_tokens: 3000,
+      body: JSON.stringify({ ...provider.extra, temperature: 0.2, max_tokens: maxTokens,
         response_format: { type: "json_object" }, messages: [
           { role: "system", content: "Return one valid JSON object using only supplied place IDs." },
-          { role: "user", content: prompt(request) },
+          { role: "user", content: text },
         ] }) });
   } catch (error) {
     return error?.name === "AbortError"
@@ -194,6 +230,7 @@ export const handler = async event => {
       if (index > 0) console.info("[generate-v2] served by fallback", { provider: provider.name });
       break;
     }
+    if (result.skipped) { console.info("[generate-v2] skipped: trip too large for this provider", { provider: provider.name }); continue; }
     console.warn("[generate-v2] provider failed", { provider: provider.name, code: result.payload.code,
       ...(result.upstream ? { upstream: result.upstream } : {}) });
   }

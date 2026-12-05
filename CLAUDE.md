@@ -24,7 +24,7 @@ Everything lives in `src/app`. `App.tsx` owns screen state, the current itinerar
 
 AI keys are server-only (`GROQ_API_KEY`); nothing AI-related is in the browser bundle. AI failures show in the Vercel function logs, and V2 then shows a "Limited draft".
 
-V2 asks Groq `openai/gpt-oss-120b`, then the free backups `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` (each has its own 8K tokens/min limit, so about 3 full plans a minute in total; `GROQ_FALLBACK_MODEL` takes `none` or a comma-separated list), then OpenRouter only if `OPENROUTER_API_KEY` is set (paid; leave unset). Llama 3.x and Qwen3-32B were shut down by Groq in 2026; check console.groq.com/docs/deprecations before adding models. Reasoning options are per model (`groqOptions`). A successful reply carries an `X-WanderRoute-Model` header naming the model. The prompt's per-day place limit must match `validateModel` in the same file.
+V2 asks Gemini `gemini-3.5-flash-lite` first when `GEMINI_API_KEY` is set (Google AI Studio free tier, checked 5 Dec 2026: 15 requests/min, 500/day, 250K tokens/min; through Gemini's OpenAI-compatible endpoint with `reasoning_effort: "low"`; `GEMINI_MODEL` takes `none` or a comma-separated list; `gemini-3.5-flash` allows only 20 requests/day, so it is not a default). Gemini handles 14-21 day trips and bursts that Groq cannot: Groq's 8K tokens/min counts prompt plus reply allowance, so requests above about 7,800 tokens skip Groq (`REQUEST_TOO_LARGE`, logged as skipped). The reply allowance is `1200 + 220 × days` tokens (Groq gets only the room its limit leaves). Then V2 asks Groq `openai/gpt-oss-120b`, then the free backups `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` (each has its own 8K tokens/min limit, so about 3 full plans a minute in total; `GROQ_FALLBACK_MODEL` takes `none` or a comma-separated list), then OpenRouter only if `OPENROUTER_API_KEY` is set (paid; leave unset). Llama 3.x and Qwen3-32B were shut down by Groq in 2026; check console.groq.com/docs/deprecations before adding models. Reasoning options are per model (`groqOptions`). A successful reply carries an `X-WanderRoute-Model` header naming the model. The prompt's per-day place limit must match `validateModel` in the same file.
 
 ## Route rules (benchmarked against 24 Sri Lankan operator itineraries, Nov 2026)
 - `lib/routeStayPolicy.ts`: typical maximum nights per base (2 inland, 3 at Sigiriya or the beach, 4 at the beach on 13+ day trips, +1 for slower paces) and the 210-minute limit for first/last airport drives. Extra nights become `LONG_STAY` penalties; long airport drives become `LONG_AIRPORT_DRIVE`.
@@ -54,6 +54,7 @@ The generated trip is one editable board in `PlanningV2ItineraryScreen` with par
 ## External services and their limits
 | Service | Used by | Limit or cost |
 |---|---|---|
+| Gemini (Google AI Studio) | `/api/generate-v2-itinerary` (first choice) | Free tier: flash-lite 15 requests/min, 500/day. No billing set up on the key's project, so over-limit requests are refused, not charged. |
 | Groq | `/api/generate-v2-itinerary`, `/api/generate-itinerary` | Free tier, 8,000 tokens/min **per model**. One itinerary is about 6k tokens, so about one generation per minute per model; the 20b backup roughly doubles burst capacity. Space live tests a minute apart. |
 | Vercel functions | everything under `/api/*` | Free Hobby plan; tests mock `fetch` and never call the live API. |
 | Foursquare via proxy | day map geocoding (6-8 calls per day viewed), Explore nearby search (up to 18 per click), admin seeder (60 per run) | Cached 7-14 days in localStorage only; the cache clears itself entirely when storage is full |
@@ -61,7 +62,7 @@ The generated trip is one editable board in `PlanningV2ItineraryScreen` with par
 | Esri World Topo tiles | every map, via `TILE_LAYER` in `mapConfig.ts` | Free with attribution, no key. Do not switch back to CARTO: its tiles now carry an "API KEY REQUIRED" watermark |
 | OSRM demo server | `lib/osrmRoute.ts` road routes | Public demo, no key, cached in localStorage; falls back to straight lines |
 
-Testing Groq or Supabase directly from a script is fine; read keys from the owner's `.env` (server names such as `GROQ_API_KEY`, no `VITE_` prefix). Never print key values.
+A local build without `.env` has no Supabase settings, so V2 sees only the built-in landmarks (3-4 per town) and long stays look empty; build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` (the public values the live bundle ships) to test plans realistically. Testing Groq or Supabase directly from a script is fine; read keys from the owner's `.env` (server names such as `GROQ_API_KEY`, no `VITE_` prefix). Never print key values.
 
 ## Maps
 All pins come from `components/rl/mapPins.ts` and `styles/map-pins.css`: `createCategoryPin`, `createStopPin`, `createHotelPin`, `createStayPin`, `createPlacePin`, plus `ROUTE_UNDERLAY` for the navy line drawn under the gold route. `leafletSetup.ts` only provides side effects now. The UI looks up icon and colour by item `category` with no fallback, so categories must be one of `transport`, `activity`, `meal`, `accommodation`; both generators normalise them.
