@@ -6,6 +6,7 @@ import { useBreakpoint } from "../../hooks/useBreakpoint";
 import { HomeHero } from "./home/HomeHero";
 import { HomeLoop, type LoopStop } from "./home/HomeLoop";
 import { prefersReducedMotion, useLandingMotion } from "./home/useLandingMotion";
+import { LegalDialog, type LegalTab } from "./LegalDialog";
 import "../../../styles/core-ui.css";
 import "../../../styles/home-landing.css";
 
@@ -29,6 +30,7 @@ export function HomeScreen({
   const [tapCount, setTapCount] = useState(0);
   const [tapTimer, setTapTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
   const [places, setPlaces] = useState<RequestedPlace[]>(initialPlaces ?? []);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
 
   const root = useRef<HTMLElement>(null);
   useLandingMotion(root);
@@ -175,8 +177,15 @@ export function HomeScreen({
         <p className="wr-landing-credits">
           Coast at Ussangoda: photo by <a href="https://commons.wikimedia.org/wiki/File:SL_Ussangoda_NP_asv2020-01_img06.jpg" target="_blank" rel="noopener noreferrer">A.Savin</a>, <a href="https://artlibre.org/licence/lal/en/" target="_blank" rel="noopener noreferrer">Free Art License</a>.
           Films: <a href="https://www.pexels.com/license/" target="_blank" rel="noopener noreferrer">Pexels</a> clips filmed in Sri Lanka.
+          <span className="wr-legal-links">
+            <button type="button" className="wr-legal-link" onClick={() => setLegalTab("privacy")}>Privacy Notice</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" className="wr-legal-link" onClick={() => setLegalTab("terms")}>Terms &amp; Disclosure</button>
+          </span>
         </p>
       </section>
+
+      {legalTab && <LegalDialog tab={legalTab} onTab={setLegalTab} onClose={() => setLegalTab(null)} />}
 
       {places.length > 0 && !planVisible && <div className="wr-tripbar" role="region" aria-label="Your trip so far">
         <span><MapPin size={16} aria-hidden="true" /> {places.length} {places.length === 1 ? "place" : "places"} in your trip</span>

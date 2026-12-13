@@ -7,7 +7,13 @@ const QUOTE_COLUMNS = [
   "route_name", "cities", "total_days", "travel_style", "estimated_total", "currency", "itinerary_json",
 ].join(",");
 
-const SERVICES = { WHOLE_TRIP: "Car with driver-guide for the whole trip", AIRPORT_TRANSFERS: "Airport transfers only", NOT_SURE: "Not sure yet; please advise" };
+const SERVICES = {
+  WHOLE_TRIP: "Car with driver-guide for the whole trip",
+  FULL_JOURNEY: "Complete trip arrangement (driver, stays & safaris/trains)",
+  AIRPORT_TRANSFERS: "Airport transfers only",
+  NOT_SURE: "Not sure yet; please advise",
+};
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const VEHICLES = { CAR: "Car (up to 3 travellers)", VAN: "Van (up to 6 travellers)", NOT_SURE: "Not sure; please advise" };
 const text = (value, max = 160) => typeof value === "string" ? value.slice(0, max) : "";
 const flight = (point) => point && typeof point === "object"
@@ -139,6 +145,52 @@ export const handler = async (event) => {
     if (!response.ok) {
       console.warn("[quote-request] email failed", { requestId, status: response.status });
       return json(200, { emailed: false, code: "EMAIL_FAILED" });
+    }
+
+    // Optional instant confirmation receipt to the traveller. Enabled only when
+    // QUOTE_CONFIRM_TRAVELLER=true and QUOTE_ALERT_FROM uses a verified domain
+    // (Resend's sandbox onboarding@resend.dev only delivers to the account owner).
+    const confirmTraveller = process.env.QUOTE_CONFIRM_TRAVELLER === "true" && !/onboarding@resend\.dev/i.test(from);
+    if (confirmTraveller && typeof quote.email === "string" && EMAIL_RE.test(quote.email.trim())) {
+      const refCode = requestId.slice(0, 8).toUpperCase();
+      const serviceLabel = SERVICES[quote.itinerary_json?.request?.service] ?? "Sri Lanka travel quote";
+      const confirmText = [
+        `Hi ${text(quote.full_name, 120) || "there"},`,
+        "",
+        `We have received your WanderRoute quote request (Reference: ${refCode}).`,
+        "",
+        `Route:      ${text(route, 240)}`,
+        `Duration:   ${quote.total_days} days`,
+        `Service:    ${serviceLabel}`,
+        "",
+        "What happens next:",
+        "- Our local Sri Lanka team will review your route, dates, and requests.",
+        "- You will receive a clear written quote stating exact inclusions and provider details.",
+        "- No payment has been taken and you are under no obligation.",
+        "",
+        "Reply directly to this email if you need to adjust your plan or request deletion of your quote details.",
+        "",
+        "— WanderRoute (https://wanderroute.vercel.app)",
+      ].join("\n");
+      try {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "Idempotency-Key": `quote-confirm/${requestId}`,
+          },
+          body: JSON.stringify({
+            from,
+            to: [quote.email.trim()],
+            reply_to: to,
+            subject: `WanderRoute quote request received · Ref ${refCode}`,
+            text: confirmText,
+          }),
+        });
+      } catch {
+        console.warn("[quote-request] traveller confirmation failed", { requestId });
+      }
     }
     if ("notified_at" in quote) {
       try {

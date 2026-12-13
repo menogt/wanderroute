@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CalendarClock, CarFront, CheckCircle2, Clock3, HelpCircle, Map as MapIcon, Redo2, RefreshCw,
-  Settings2, Undo2, WalletCards, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CarFront, Check, CheckCircle2, Clock3, HelpCircle, Map as MapIcon, Redo2, RefreshCw,
+  Settings2, Share2, Undo2, WalletCards, X } from "lucide-react";
 import { StudioGuide, studioGuideSeen } from "./StudioHelp";
 import { PlanningReviewPanel } from "./PlanningReviewPanel";
 import { sriLankaCalendarDate } from "../../lib/planningCalendar";
+import { buildShareUrl } from "../../lib/shareablePlan";
 import { PlanningCustomizationPanel } from "./PlanningCustomizationPanel";
 import type { PlanningV2Session } from "../../lib/planningV2Session";
 import type { CustomizationDraft } from "../../lib/planningCustomization";
@@ -62,6 +63,7 @@ export function PlanningV2ItineraryScreen({ initialStudio = false, detail, conce
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
   const [savedNotice, setSavedNotice] = useState("");
+  const [shareCopied, setShareCopied] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [quoteSignal, setQuoteSignal] = useState(0);
   const [focusDay, setFocusDay] = useState<number | undefined>();
@@ -149,6 +151,18 @@ export function PlanningV2ItineraryScreen({ initialStudio = false, detail, conce
       sectionRef={element => { if (element) dayElements.current.set(day.day, element); else dayElements.current.delete(day.day); }} />)}
   </div>;
 
+  const copyShareLink = async () => {
+    const shareUrl = buildShareUrl(detail, brief, window.location.origin);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      setSavedNotice("Shareable trip link copied — send it to your travel partner or group.");
+      window.setTimeout(() => setShareCopied(false), 3000);
+    } catch {
+      window.prompt("Copy your shareable WanderRoute link:", shareUrl);
+    }
+  };
+
   return <section className="wr-v2 wr-v2-detail wr-board-page" aria-labelledby="wr-v2-detail-title">
     <div className="wr-v2__masthead"><div className="wr-v2__wrap">
       <p className="wr-kicker">Trip Studio · your editable trip</p>
@@ -166,7 +180,10 @@ export function PlanningV2ItineraryScreen({ initialStudio = false, detail, conce
           <div className="wr-board__actions">
             {detail.generationMode === "LIMITED_DRAFT" && !canUndo && !canRedo && <button type="button" className="wr-button wr-button--primary" onClick={onRetry} disabled={busy}>
               <RefreshCw size={16} /> {busy ? "Retrying…" : "Retry suggestions"}</button>}
-            <button type="button" className="wr-button wr-button--primary" onClick={() => setQuoteSignal(value => value + 1)}><CarFront size={16} aria-hidden="true" /> Get a driver quote</button>
+            <button type="button" className="wr-button wr-button--primary" onClick={() => setQuoteSignal(value => value + 1)}><CarFront size={16} aria-hidden="true" /> Get a quote</button>
+            <button type="button" className="wr-board__plain" onClick={copyShareLink}>
+              {shareCopied ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />} {shareCopied ? "Link copied" : "Share link"}
+            </button>
             <button type="button" className="wr-board__plain" aria-expanded={settingsOpen} onClick={() => { setSettingsOpen(value => !value); if (!settingsOpen) window.setTimeout(() => scrollToId("wr-board-settings"), 50); }}>
               <Settings2 size={16} aria-hidden="true" /> Trip settings</button>
             <button type="button" className="wr-board__plain" aria-expanded={guideOpen} onClick={() => setGuideOpen(value => !value)}><HelpCircle size={16} aria-hidden="true" /> How to edit</button>

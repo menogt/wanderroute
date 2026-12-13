@@ -7,6 +7,7 @@ import { planningPresentation } from "../../lib/planningPresentation";
 import { planningQuoteId, planningQuoteTrip, SERVICE_LABELS, suggestedVehicle, VEHICLE_LABELS,
   type DriverService, type VehicleChoice } from "../../lib/planningQuote";
 import { hasRequested, markRequested, submitQuoteRequest, wasQuoteReceived } from "../../lib/quoteRequests";
+import { LegalDialog, type LegalTab } from "./LegalDialog";
 import "../../../styles/quote-request.css";
 import "../../../styles/planning-quote.css";
 
@@ -34,6 +35,7 @@ export function PlanningQuotePanel({ detail, brief, concept, openSignal }: {
   const [vehicle, setVehicle] = useState<VehicleChoice>(suggestedVehicle(brief.travellerCount));
   const [note, setNote] = useState("");
   const [fieldError, setFieldError] = useState<string>();
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
 
   // A changed plan is a new version; it can be sent again.
   useEffect(() => { setStatus(hasRequested(tripId) ? "done" : "idle"); setReference(undefined); }, [tripId]);
@@ -87,16 +89,16 @@ export function PlanningQuotePanel({ detail, brief, concept, openSignal }: {
 
   return <section ref={section} id="wr-driver-quote" className="wr-quote-panel wr-v2-quote" aria-labelledby="wr-driver-quote-title">
     <div className="wr-quote-head">
-      <span className="wr-eyebrow wr-quote-eyebrow"><CarFront size={13} aria-hidden="true" /> Driver quote</span>
-      <h2 id="wr-driver-quote-title">Get a quote from a local driver-guide</h2>
-      <p>Send this exact route to WanderRoute. We&rsquo;ll match it with a local driver-guide and send you their quote. Free, no obligation, no payment now.</p>
+      <span className="wr-eyebrow wr-quote-eyebrow"><CarFront size={13} aria-hidden="true" /> Local quote</span>
+      <h2 id="wr-driver-quote-title">Get a quote for this Sri Lanka journey</h2>
+      <p>Send this exact route to WanderRoute for a private driver-guide or complete local trip arrangement. Free, no obligation, no payment now.</p>
     </div>
     <ul className="wr-quote-promises">
-      <li><BadgeCheck size={17} aria-hidden="true" /><span><strong>Priced against your route</strong>The driver sees your stops, nights, flights and road times.</span></li>
-      <li><ShieldCheck size={17} aria-hidden="true" /><span><strong>Driver details first</strong>Ask for the driver&rsquo;s name and licence details before you decide.</span></li>
+      <li><BadgeCheck size={17} aria-hidden="true" /><span><strong>Priced against your route</strong>The local team sees your exact stops, nights, flights and road times.</span></li>
+      <li><ShieldCheck size={17} aria-hidden="true" /><span><strong>Transparent details first</strong>Review exact inclusions and driver or operator credentials before deciding.</span></li>
       <li><Clock3 size={17} aria-hidden="true" /><span><strong>Compare with the estimate</strong>{estimate ? `Our published-price estimate: ${estimate}.` : "Use it to compare quotes."}</span></li>
     </ul>
-    {status === "idle" ? <button type="button" className="wr-button wr-button--primary wr-quote-cta" onClick={() => setStatus("form")}>Get my driver quote — free</button> :
+    {status === "idle" ? <button type="button" className="wr-button wr-button--primary wr-quote-cta" onClick={() => setStatus("form")}>Get my quote — free</button> :
       <form className="wr-quote-form" onSubmit={submit} noValidate>
         <div className="wr-quote-grid">
           <label className="wr-quote-field"><span>Your name</span><input ref={firstField} type="text" value={fullName} onChange={event => setFullName(event.target.value)} autoComplete="name" required /></label>
@@ -109,7 +111,7 @@ export function PlanningQuotePanel({ detail, brief, concept, openSignal }: {
           <label className="wr-quote-field"><span>Vehicle</span><select value={vehicle} onChange={event => setVehicle(event.target.value as VehicleChoice)}>
             {(Object.keys(VEHICLE_LABELS) as VehicleChoice[]).map(key => <option key={key} value={key}>{VEHICLE_LABELS[key]}</option>)}</select></label>
           <label className="wr-quote-field wr-quote-field-wide"><span>Anything to add? <small>optional</small></span>
-            <textarea rows={2} value={note} onChange={event => setNote(event.target.value)} placeholder="Hotel pickup, child seat, a stop you'd like to add, languages…" /></label>
+            <textarea rows={2} value={note} onChange={event => setNote(event.target.value)} placeholder="Hotel preferences, safari parks, train seats, child seat, languages…" /></label>
         </div>
         <div className="wr-quote-route-recap"><span>Quoting</span><strong>{route}</strong>
           <small>{dates}{flights ? ` · ${flights}` : ""}{estimate ? ` · ${estimate}` : ""}</small></div>
@@ -117,7 +119,13 @@ export function PlanningQuotePanel({ detail, brief, concept, openSignal }: {
         {status === "error" && <p className="wr-quote-error" role="alert">Your request was not sent. Please try again, or download the PDF and contact us.</p>}
         <button type="submit" className="wr-button wr-button--primary wr-quote-cta" disabled={status === "sending"}>
           {status === "sending" ? <><Loader2 size={16} className="wr-quote-spin" aria-hidden="true" /> Sending…</> : "Send my request"}</button>
-        <p className="wr-quote-smallprint">No payment now. We use your details only to handle this request.</p>
+        <p className="wr-quote-smallprint">
+          No payment now. We use your details only to handle this request.{" "}
+          <button type="button" className="wr-legal-link" onClick={() => setLegalTab("privacy")}>Privacy Notice</button>
+          {" · "}
+          <button type="button" className="wr-legal-link" onClick={() => setLegalTab("terms")}>Terms</button>
+        </p>
       </form>}
+    {legalTab && <LegalDialog tab={legalTab} onTab={setLegalTab} onClose={() => setLegalTab(null)} />}
   </section>;
 }

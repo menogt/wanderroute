@@ -1,0 +1,178 @@
+/* Editorial read-only view for shared `?trip=` links */
+.wr-shared-trip {
+  min-height: 100vh;
+  background: var(--wr-ivory, #faf7f0);
+  color: var(--wr-midnight, #071a2d);
+  padding-bottom: 72px;
+}
+
+.wr-shared-trip__wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding-inline: clamp(16px, 4vw, 32px);
+}
+
+.wr-shared-trip__hero {
+  padding: clamp(32px, 5vw, 56px) 0 32px;
+  background: var(--wr-midnight, #071a2d);
+  color: var(--wr-ivory, #faf7f0);
+}
+
+.wr-shared-trip__hero h1 {
+  margin: 8px 0 12px;
+  font-family: var(--wr-font-display, "Fraunces", Georgia, serif);
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  line-height: 1.15;
+}
+
+.wr-shared-trip__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 0.94rem;
+  color: rgba(250, 247, 240, 0.88);
+}
+
+.wr-shared-trip__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wr-shared-trip__route {
+  margin: 14px 0 0;
+  font-weight: 600;
+  color: var(--wr-gold, #d4a64a);
+}
+
+.wr-shared-trip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.wr-shared-trip__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(250, 247, 240, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--wr-ivory, #faf7f0);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.wr-shared-trip__btn:hover,
+.wr-shared-trip__btn:focus-visible {
+  border-color: var(--wr-gold, #d4a64a);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.wr-shared-trip__body {
+  padding-top: 28px;
+}
+
+.wr-shared-trip__days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.wr-shared-trip__day {
+  padding: 16px 18px;
+  border: 1px solid var(--wr-line-dark, rgba(7, 26, 45, 0.14));
+  border-radius: 12px;
+  background: #fff;
+  display: grid;
+  gap: 10px;
+}
+
+.wr-shared-trip__day-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.wr-shared-trip__day-num {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wr-midnight, #071a2d);
+  color: var(--wr-ivory, #faf7f0);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.wr-shared-trip__day-head h2 {
+  margin: 0;
+  font-family: var(--wr-font-display, "Fraunces", Georgia, serif);
+  font-size: 1.2rem;
+}
+
+.wr-shared-trip__day-head time {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--wr-ink-soft, #4b5a68);
+}
+
+.wr-shared-trip__acts {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  color: var(--wr-midnight, #071a2d);
+}
+
+.wr-shared-trip__open {
+  margin: 0;
+  color: var(--wr-ink-soft, #4b5a68);
+  font-style: italic;
+}
+
+.wr-shared-trip__note {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.wr-shared-trip__note--poya {
+  background: rgba(212, 166, 74, 0.18);
+  border-left: 3px solid var(--wr-gold, #d4a64a);
+}
+
+.wr-shared-trip__note--rail {
+  background: rgba(15, 92, 77, 0.09);
+  border-left: 3px solid var(--wr-tea, #0f5c4d);
+}
+
+.wr-shared-trip__footer {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--wr-line-dark, rgba(7, 26, 45, 0.14));
+  color: var(--wr-ink-soft, #4b5a68);
+  font-size: 0.9rem;
+  display: grid;
+  gap: 8px;
+}
+
+.wr-shared-trip__footer p {
+  margin: 0;
+}
+
+.wr-shared-trip__footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

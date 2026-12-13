@@ -3,11 +3,12 @@ import type { TripBriefV1 } from "./planningTypes";
 import type { QuoteTrip } from "./quoteRequests";
 import { PRICES_CHECKED } from "./indicativePrices.ts";
 
-export type DriverService = "WHOLE_TRIP" | "AIRPORT_TRANSFERS" | "NOT_SURE";
+export type DriverService = "WHOLE_TRIP" | "FULL_JOURNEY" | "AIRPORT_TRANSFERS" | "NOT_SURE";
 export type VehicleChoice = "CAR" | "VAN" | "NOT_SURE";
 
 export const SERVICE_LABELS: Record<DriverService, string> = {
   WHOLE_TRIP: "Car with driver-guide for the whole trip",
+  FULL_JOURNEY: "Complete trip arrangement (driver, stays & safaris/trains)",
   AIRPORT_TRANSFERS: "Airport transfers only",
   NOT_SURE: "Not sure yet; please advise",
 };

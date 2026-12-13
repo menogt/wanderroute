@@ -37,7 +37,9 @@ import type { TripBriefV1 } from "./lib/planningTypes";
 import type { Screen, TripInputs, GeneratedItinerary } from "./components/rl/types";
 import type { RequestedPlace } from "./lib/requestedPlaces";
 import { GenerationScreen, type GenerationView } from "./components/rl/GenerationScreen";
+import { SharedTripView } from "./components/rl/SharedTripView";
 import { createGenerationGate, type GenerationPhase } from "./lib/generationRequest";
+import { decodeSharedPlan, type SharedPlanSnapshot } from "./lib/shareablePlan";
 import "../styles/atlas-app.css";
 
 const SCREEN_KEY = "wanderroute_screen";
@@ -49,6 +51,18 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
     const saved = localStorage.getItem(SCREEN_KEY) as Screen | null;
     return openStudio || params.has("plan") ? PRIMARY_PLANNER_SCREEN : restoreScreen(saved);
   });
+  const [sharedPlan, setSharedPlan] = useState<SharedPlanSnapshot | null>(() =>
+    decodeSharedPlan(new URLSearchParams(window.location.search).get("trip")),
+  );
+  const clearSharedTrip = () => {
+    setSharedPlan(null);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("trip")) {
+      params.delete("trip");
+      const query = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    }
+  };
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [generation, setGeneration] = useState<GenerationView | null>(null);
@@ -108,6 +122,7 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
     interests: brief.interests, budget: brief.budget.amount, currency: brief.budget.currency });
 
   const navigate = (next: Screen) => {
+    clearSharedTrip();
     cancelGeneration();
     const destination = resolvePlannerScreen(next);
     if ((next === "itinerary" || next === "costs" || next === "share") && !itinerary) {
@@ -275,7 +290,40 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
     navigate(PRIMARY_PLANNER_SCREEN);
   };
 
-  const screenContent = (
+  const customizeSharedPlan = (cities: string[]) => {
+    const snapshot = sharedPlan;
+    clearSharedTrip();
+    if (snapshot) {
+      const supportedCurrency = ["USD", "EUR", "GBP", "AUD", "LKR"].includes(snapshot.currency)
+        ? (snapshot.currency as TripBriefV1["budget"]["currency"])
+        : "USD";
+      const seededBrief: TripBriefV1 = {
+        schemaVersion: 1,
+        durationDays: Math.max(2, Math.min(21, snapshot.days)),
+        travellerCount: Math.max(1, Math.min(20, snapshot.travellers)),
+        interests: v2Session.brief?.interests?.length ? v2Session.brief.interests : ["culture", "beaches"],
+        budget: {
+          amount: snapshot.budgetAmount ?? snapshot.estMax ?? 2000,
+          currency: supportedCurrency,
+        },
+        requestedCities: cities
+          .filter((city) => knownPlanningDestinations().some((dest) => dest.name === city))
+          .slice(0, 8),
+        comfortTier: v2Session.brief?.comfortTier ?? "comfort",
+      };
+      setV2Session((previous) => ({ ...previous, view: "brief", brief: seededBrief }));
+    }
+    setV2Issues([]);
+    navigate(PRIMARY_PLANNER_SCREEN);
+  };
+
+  const screenContent = sharedPlan ? (
+    <SharedTripView
+      snapshot={sharedPlan}
+      onCustomize={customizeSharedPlan}
+      onHome={() => navigate("home")}
+    />
+  ) : (
     <>
       {screen === "home" && <HomeScreen navigate={navigate} onStartPlanner={startPlannerFromHome} initialPlaces={plannerSeed} />}
       {screen === CLASSIC_PLANNER_SCREEN && (
