@@ -18,9 +18,9 @@ function figmaAssetResolver() {
 
 export default defineConfig(({ mode }) => {
   // Load .env (all vars, no prefix filter) so we can inject the Foursquare key
-  // into the dev proxy server-side — it is never exposed to the browser bundle.
+  // into the dev proxy server-side — prefer FOURSQUARE_API_KEY (no VITE_ prefix).
   const env = loadEnv(mode, process.cwd(), '')
-  const FSQ_KEY = env.VITE_FOURSQUARE_API_KEY || env.FOURSQUARE_API_KEY || ''
+  const FSQ_KEY = env.FOURSQUARE_API_KEY || env.VITE_FOURSQUARE_API_KEY || ''
 
   return {
     plugins: [

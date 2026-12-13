@@ -1,6 +1,20 @@
 // Affiliate IDs from environment — links work without them, just untracked
-const BOOKING_AID = import.meta.env.VITE_BOOKING_AFFILIATE_ID?.trim() || "";
-const AGODA_CID = import.meta.env.VITE_AGODA_CID?.trim() || "";
+const BOOKING_AID = import.meta.env?.VITE_BOOKING_AFFILIATE_ID?.trim() || "";
+const AGODA_CID = import.meta.env?.VITE_AGODA_CID?.trim() || "";
+
+/** Accept only HTTPS URLs pointing to the official partner domain (blocks open redirects / javascript: URLs). */
+export function parseTrustedPartnerUrl(candidate: string | undefined, domain: "booking.com" | "agoda.com"): URL | null {
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== domain && !host.endsWith(`.${domain}`)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 // Build a Booking.com affiliate link for a hotel
 export function bookingLink(
@@ -10,16 +24,8 @@ export function bookingLink(
   checkOut?: string,
   existingUrl?: string
 ): string {
-  let url: URL;
-
-  if (existingUrl) {
-    try {
-      url = new URL(existingUrl);
-    } catch {
-      url = new URL("https://www.booking.com/search.html");
-      url.searchParams.set("ss", `${hotelName} ${city} Sri Lanka`);
-    }
-  } else {
+  let url = parseTrustedPartnerUrl(existingUrl, "booking.com");
+  if (!url) {
     url = new URL("https://www.booking.com/search.html");
     url.searchParams.set("ss", `${hotelName} ${city} Sri Lanka`);
   }
@@ -40,16 +46,8 @@ export function agodaLink(
   city: string,
   existingUrl?: string
 ): string {
-  let url: URL;
-
-  if (existingUrl) {
-    try {
-      url = new URL(existingUrl);
-    } catch {
-      url = new URL("https://www.agoda.com/search");
-      url.searchParams.set("q", `${hotelName} ${city} Sri Lanka`);
-    }
-  } else {
+  let url = parseTrustedPartnerUrl(existingUrl, "agoda.com");
+  if (!url) {
     url = new URL("https://www.agoda.com/search");
     url.searchParams.set("q", `${hotelName} ${city} Sri Lanka`);
   }

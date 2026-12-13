@@ -12,6 +12,7 @@ export type PlanningV2Edit =
   | { type: "remove"; itemId: string }
   | { type: "replace"; itemId: string; placeId: string }
   | { type: "reorder"; itemId: string; direction: -1 | 1 }
+  | { type: "reorder-day"; day: number; itemIds: string[] }
   | { type: "move"; itemId: string; targetDay: number }
   /** Drag and drop: puts an activity at a position in its own day or in another day in the same town. */
   | { type: "place"; itemId: string; day: number; index: number };
@@ -46,7 +47,19 @@ export function applyPlanningV2Edit(session: PlanningV2Session, edit: PlanningV2
     const selections = selectionsFrom(detailed);
     const shortlist = [...(detailed.unscheduledActivities ?? [])];
     const adding = edit.type === "add" || edit.type === "free-time" || edit.type === "restore";
-    if (adding) {
+    if (edit.type === "reorder-day") {
+      const target = selections[edit.day - 1]?.activities;
+      if (!target) throw new Error("Choose an existing day.");
+      if (!Array.isArray(edit.itemIds) || edit.itemIds.length !== target.length ||
+          new Set(edit.itemIds).size !== target.length) {
+        throw new Error("Updated day order must include each activity once.");
+      }
+      const byId = new Map(target.map(item => [item.id, item]));
+      const reordered = edit.itemIds.map(id => byId.get(id));
+      if (reordered.some(item => !item)) throw new Error("An activity in this day changed; try ordering again.");
+      if (reordered.every((item, idx) => item!.id === target[idx].id)) return session;
+      target.splice(0, target.length, ...(reordered as typeof target));
+    } else if (adding) {
       const target = selections[edit.day - 1]?.activities;
       const city = detailed.itinerary.days[edit.day - 1]?.visitCity ?? detailed.itinerary.days[edit.day - 1]?.city;
       if (!target || !city) throw new Error("Choose an existing day.");

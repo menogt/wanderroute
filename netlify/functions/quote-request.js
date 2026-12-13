@@ -63,15 +63,17 @@ export const handler = async (event) => {
   }
 
   let quote;
+  const authHeaders = { apikey: serverKey };
+  // Legacy service-role keys are JWTs; new sb_secret_ keys are not.
+  if (!serverKey.startsWith("sb_secret_")) authHeaders.Authorization = `Bearer ${serverKey}`;
   try {
     const url = new URL(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/quote_requests`);
     url.searchParams.set("id", `eq.${requestId}`);
-    url.searchParams.set("select", QUOTE_COLUMNS);
-    const headers = { apikey: serverKey };
-    // Legacy service-role keys are JWTs; new sb_secret_ keys are not.
-    if (!serverKey.startsWith("sb_secret_")) headers.Authorization = `Bearer ${serverKey}`;
+    // Select `*` so `notified_at` is returned automatically once added in SQL,
+    // without failing with undefined_column on pre-migration databases.
+    url.searchParams.set("select", "*");
     const response = await fetch(url, {
-      headers,
+      headers: authHeaders,
     });
     if (!response.ok) {
       console.warn("[quote-request] storage lookup failed", { requestId, status: response.status });
@@ -87,6 +89,10 @@ export const handler = async (event) => {
     console.warn("[quote-request] receipt not found", { requestId });
     return json(404, { emailed: false, code: "REQUEST_NOT_FOUND" });
   }
+  if (quote.notified_at) {
+    console.info("[quote-request] duplicate notification skipped", { requestId });
+    return json(200, { emailed: false, code: "ALREADY_NOTIFIED" });
+  }
 
   const apiKey = process.env.RESEND_API_KEY;
   const to = process.env.QUOTE_ALERT_TO;
@@ -100,26 +106,30 @@ export const handler = async (event) => {
     ? quote.cities.join(" → ") : quote.route_name;
   const lines = [
     `Receipt:    ${requestId}`,
-    `Name:       ${quote.full_name}`,
-    `Email:      ${quote.email}`,
-    `WhatsApp:   ${quote.whatsapp || "—"}`,
-    `Arrival:    ${quote.start_date || "—"}`,
+    `Name:       ${text(quote.full_name, 120)}`,
+    `Email:      ${text(quote.email, 254)}`,
+    `WhatsApp:   ${text(quote.whatsapp, 40) || "—"}`,
+    `Arrival:    ${text(quote.start_date, 20) || "—"}`,
     `Travellers: ${quote.travellers || "—"}`,
     "",
-    `Route:      ${route}`,
+    `Route:      ${text(route, 240)}`,
     `Days:       ${quote.total_days}`,
     ...(quote.itinerary_json?.kind === "planning-v2" ? plannerLines(quote.itinerary_json) : [
-      `Style:      ${quote.travel_style}`,
-      `Est. total: ${quote.estimated_total} ${quote.currency}`,
+      `Style:      ${text(quote.travel_style, 40)}`,
+      `Est. total: ${quote.estimated_total} ${text(quote.currency, 8)}`,
       "",
     ]),
-    `Note:       ${quote.note || "—"}`,
+    `Note:       ${text(quote.note, 1000) || "—"}`,
   ].join("\n");
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `quote-request/${requestId}`,
+      },
       body: JSON.stringify({
         from, to: [to], reply_to: quote.email || undefined,
         subject: `Quote request ${requestId} · ${quote.total_days} days`,
@@ -129,6 +139,20 @@ export const handler = async (event) => {
     if (!response.ok) {
       console.warn("[quote-request] email failed", { requestId, status: response.status });
       return json(200, { emailed: false, code: "EMAIL_FAILED" });
+    }
+    if ("notified_at" in quote) {
+      try {
+        const markUrl = new URL(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/quote_requests`);
+        markUrl.searchParams.set("id", `eq.${requestId}`);
+        markUrl.searchParams.set("notified_at", "is.null");
+        await fetch(markUrl, {
+          method: "PATCH",
+          headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ notified_at: new Date().toISOString() }),
+        });
+      } catch {
+        console.warn("[quote-request] notified_at stamp failed", { requestId });
+      }
     }
     console.info("[quote-request] email sent", { requestId });
     return json(200, { emailed: true });

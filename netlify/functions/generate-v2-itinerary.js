@@ -12,9 +12,11 @@ const GEMINI_MODELS = ["gemini-3.5-flash-lite"];
 // Groq's free tier counts the prompt plus the reply allowance against 8,000 tokens a minute per model;
 // a request bigger than that is refused outright, so long trips skip Groq instead of waiting to fail.
 const GROQ_REQUEST_TOKEN_LIMIT = 7_800;
-// The browser gives up after 25 s; finish every provider attempt inside that.
-const DEADLINE_MS = 22_000;
-const FIRST_PROVIDER_TIMEOUT_MS = 14_000;
+// The browser gives up after 28 s (Vercel Hobby maxDuration is 30 s); budget timeouts so both
+// primary Gemini and fallback Groq models get clean turns even after a cold start.
+const DEADLINE_MS = 23_000;
+const FIRST_PROVIDER_TIMEOUT_MS = 10_500;
+const FALLBACK_PROVIDER_TIMEOUT_MS = 7_500;
 const MAX_BODY_BYTES = 100_000;
 const MAX_PLACES = 15;
 
@@ -224,7 +226,8 @@ export const handler = async event => {
     const remaining = DEADLINE_MS - (Date.now() - started);
     if (remaining < 3_000) break;
     const isLast = index === list.length - 1;
-    result = await attempt(provider, request, isLast ? remaining : Math.min(FIRST_PROVIDER_TIMEOUT_MS, remaining));
+    const cap = index === 0 ? FIRST_PROVIDER_TIMEOUT_MS : FALLBACK_PROVIDER_TIMEOUT_MS;
+    result = await attempt(provider, request, isLast ? Math.min(cap + 2_000, remaining) : Math.min(cap, remaining));
     if (result.status === 200) {
       servedBy = provider.extra.model;
       if (index > 0) console.info("[generate-v2] served by fallback", { provider: provider.name });

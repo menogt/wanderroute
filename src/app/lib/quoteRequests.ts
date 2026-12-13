@@ -48,6 +48,21 @@ function toQuoteTrip(trip: GeneratedItinerary | QuoteTrip): QuoteTrip {
     currency: trip.currency, snapshot: trip as unknown as object };
 }
 
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+export function validateQuoteInput(input: QuoteRequestInput): string | null {
+  const name = input.fullName?.trim() ?? "";
+  const email = input.email?.trim() ?? "";
+  if (!name || name.length > 120) return "Enter a contact name under 120 characters.";
+  if (email.length < 3 || email.length > 254 || !EMAIL_RE.test(email)) return "Enter a valid email address.";
+  if (input.whatsapp && input.whatsapp.trim().length > 40) return "WhatsApp number must be 40 characters or fewer.";
+  if (input.travellers !== undefined && (!Number.isInteger(input.travellers) || input.travellers < 1 || input.travellers > 30)) {
+    return "Traveller count must be between 1 and 30.";
+  }
+  if (input.note && input.note.trim().length > 1000) return "Note must be 1,000 characters or fewer.";
+  return null;
+}
+
 function buildRow(
   input: QuoteRequestInput,
   source: GeneratedItinerary | QuoteTrip,
@@ -55,23 +70,27 @@ function buildRow(
   deviceId: string | null,
 ) {
   const trip = toQuoteTrip(source);
+  const rawTravellers = input.travellers ?? trip.travellers ?? null;
+  const travellers = typeof rawTravellers === "number" && Number.isFinite(rawTravellers)
+    ? Math.max(1, Math.min(30, Math.trunc(rawTravellers)))
+    : null;
   return {
     id: requestId,
-    full_name: input.fullName.trim(),
-    email: input.email.trim().toLowerCase(),
-    whatsapp: input.whatsapp?.trim() || null,
+    full_name: input.fullName.trim().slice(0, 120),
+    email: input.email.trim().toLowerCase().slice(0, 254),
+    whatsapp: input.whatsapp?.trim().slice(0, 40) || null,
     start_date: input.startDate || null,
-    travellers: input.travellers ?? trip.travellers ?? null,
-    note: input.note?.trim() || null,
-    trip_id: trip.id,
-    route_name: trip.routeName,
-    cities: trip.cities,
-    total_days: trip.totalDays,
-    travel_style: trip.travelStyle ?? null,
+    travellers,
+    note: input.note?.trim().slice(0, 1000) || null,
+    trip_id: String(trip.id ?? "").slice(0, 120),
+    route_name: String(trip.routeName ?? "").slice(0, 200),
+    cities: (trip.cities ?? []).slice(0, 20).map(city => String(city).slice(0, 80)),
+    total_days: Math.max(1, Math.min(45, Math.trunc(trip.totalDays || 1))),
+    travel_style: trip.travelStyle ? String(trip.travelStyle).slice(0, 40) : null,
     estimated_total: trip.estimatedTotal ?? null,
-    currency: trip.currency,
+    currency: String(trip.currency ?? "USD").slice(0, 8),
     itinerary_json: trip.snapshot,
-    device_id: deviceId,
+    device_id: deviceId ? deviceId.slice(0, 128) : null,
     user_agent: typeof navigator === "undefined" ? null : navigator.userAgent.slice(0, 300),
   };
 }

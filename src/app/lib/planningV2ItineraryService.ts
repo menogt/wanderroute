@@ -61,7 +61,7 @@ export async function requestAiActivityPlan(brief: TripBriefV1, route: Candidate
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const timeout = setTimeout(() => controller.abort(), 28_000);
   try {
     const response = await fetch("/api/generate-v2-itinerary", { method: "POST", signal: controller.signal,
       headers: { "Content-Type": "application/json" },

@@ -26,6 +26,7 @@ create table if not exists public.quote_requests (
 
   -- Ops
   status            text not null default 'new',   -- new | quoted | booked | lost
+  notified_at       timestamptz,
   driver_name       text,
   driver_licence    text,
   quoted_price_usd  numeric,
@@ -33,7 +34,19 @@ create table if not exists public.quote_requests (
   internal_notes    text,
 
   device_id         text,
-  user_agent        text
+  user_agent        text,
+
+  constraint quote_requests_name_len_chk check (char_length(btrim(full_name)) between 1 and 120),
+  constraint quote_requests_email_fmt_chk check (char_length(btrim(email)) between 3 and 254 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  constraint quote_requests_bounds_chk check (
+    (whatsapp is null or char_length(whatsapp) <= 40)
+    and (travellers is null or travellers between 1 and 30)
+    and (total_days is null or total_days between 1 and 45)
+    and (note is null or char_length(note) <= 1000)
+    and (cities is null or coalesce(array_length(cities, 1), 0) <= 20)
+    and status in ('new', 'quoted', 'booked', 'lost')
+  ),
+  constraint quote_requests_json_size_chk check (itinerary_json is null or pg_column_size(itinerary_json) <= 65536)
 );
 
 create index if not exists quote_requests_created_at_idx

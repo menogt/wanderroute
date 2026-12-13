@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { BedDouble, CarFront, ChevronDown, ChevronUp, ExternalLink, Footprints, MoreHorizontal, Plus, Search, Trash2, UtensilsCrossed } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BedDouble, CalendarHeart, CarFront, ChevronDown, ChevronUp, ExternalLink, Footprints, MoreHorizontal, Plus, Route, Search, TrainFront, Trash2, UtensilsCrossed } from "lucide-react";
 import { estimateLeg, fetchDayLegs, formatLeg, googleMapsDayUrl, type Point, type TravelLeg } from "../../../lib/dayTravel";
+import { suggestOptimalDayOrder } from "../../../lib/dayRouteOptimizer";
+import { hillCountryRailAdvisory, poyaAdvisoryForDate } from "../../../lib/sriLankaAdvisories";
 import type { DetailedPlanningResult } from "../../../lib/planningV2Itinerary";
 import type { PlanningV2Edit } from "../../../lib/planningV2Editing";
 import { eligibleActivityPlaces } from "../../../lib/planningV2Places";
@@ -72,6 +74,13 @@ export function BoardDay({ day, detail, legs, highlightId, focused, onEdit, onHi
   const travel = useDayLegs(activities, city, open, (day.day - 1) * 250);
   const mapsUrl = googleMapsDayUrl(travel.points);
   const names = activities.map(item => item.label);
+  const orderSuggestion = useMemo(() => suggestOptimalDayOrder(activities, city), [activities, city]);
+  const poya = useMemo(() => poyaAdvisoryForDate(day.date), [day.date]);
+  const railAdvisories = useMemo(() => day.items
+    .filter(item => item.category === "transport" && item.transportLegId)
+    .map(item => legs.get(item.transportLegId!))
+    .map(leg => hillCountryRailAdvisory(leg?.fromId, leg?.toId))
+    .filter((item): item is NonNullable<typeof item> => item !== null), [day.items, legs]);
 
   return <section ref={sectionRef} id={`wr-day-${day.day}`} data-day={day.day} className={`wr-board-day${focused ? " is-focused" : ""}`}
     aria-labelledby={`wr-day-${day.day}-title`} style={{ ["--day-colour" as string]: colour }}>
@@ -94,8 +103,16 @@ export function BoardDay({ day, detail, legs, highlightId, focused, onEdit, onHi
       <p className="wr-board-day__cost"><span>Day cost</span><strong>{amountLabel(ledger.summary.byDay[day.day], ledger.currency)}</strong></p>
     </header>
     {open && <div id={`wr-day-${day.day}-body`} className="wr-board-day__body">
+      {poya && <div className="wr-board-row wr-board-row--advisory" role="note">
+        <CalendarHeart size={17} aria-hidden="true" />
+        <div><strong>{poya.name}</strong><span>{poya.summary}</span></div>
+      </div>}
       {day.items.filter(item => item.category === "transport").map(item => <div key={item.id} className="wr-board-row wr-board-row--travel">
         <CarFront size={17} aria-hidden="true" /><div><strong>{item.label}</strong><span>{legText(item.transportLegId ? legs.get(item.transportLegId) : undefined)}</span></div>
+      </div>)}
+      {railAdvisories.map(rail => <div key={rail.corridor} className="wr-board-row wr-board-row--rail" role="note">
+        <TrainFront size={17} aria-hidden="true" />
+        <div><strong>Hill-country train + driver luggage tip</strong><span>{rail.summary}</span></div>
       </div>)}
       {activities.length === 0 && <p className="wr-board-day__empty">{day.overnightCity ? "Nothing planned yet. Add a place below, or keep it as a free day." : "Departure day: leave time for packing and the airport transfer."}</p>}
       <SortableDayList day={day} items={activities} renderCard={(item, index, drag) => {
@@ -108,9 +125,16 @@ export function BoardDay({ day, detail, legs, highlightId, focused, onEdit, onHi
             first={index === 0} last={index === activities.length - 1} drag={drag} />
         </>;
       }} />
-      {mapsUrl && <a className="wr-board-day__gmaps" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-        <ExternalLink size={16} aria-hidden="true" /> Open in Google Maps
-        <span className="wr-sr-only">: {travel.points.length > 1 ? `day ${day.day} route` : `day ${day.day} place`} (opens in a new tab)</span></a>}
+      {(mapsUrl || orderSuggestion) && <div className="wr-board-day__tools">
+        {orderSuggestion && <button type="button" className="wr-board-day__optimize"
+          onClick={() => onEdit({ type: "reorder-day", day: day.day, itemIds: orderSuggestion.orderedIds })}>
+          <Route size={16} aria-hidden="true" />
+          Best driving order · save ~{orderSuggestion.savedMinutes} min ({orderSuggestion.savedKm} km)
+        </button>}
+        {mapsUrl && <a className="wr-board-day__gmaps" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={16} aria-hidden="true" /> Open in Google Maps
+          <span className="wr-sr-only">: {travel.points.length > 1 ? `day ${day.day} route` : `day ${day.day} place`} (opens in a new tab)</span></a>}
+      </div>}
       {day.overnightCity && <AddPlaceBox day={day} detail={detail} city={city} full={activities.length >= MAX_PER_DAY} onEdit={onEdit} />}
       {day.items.filter(item => item.category === "meal").map(item => <div key={item.id} className="wr-board-row">
         <UtensilsCrossed size={16} aria-hidden="true" /><div><strong>{item.label}</strong><span>{item.detail}</span></div></div>)}

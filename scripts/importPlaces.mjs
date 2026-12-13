@@ -47,15 +47,21 @@ function loadEnv() {
 }
 
 const env = loadEnv();
-const SUPABASE_URL = env.VITE_SUPABASE_URL;
-const SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY;
+const SUPABASE_URL = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
+const SUPABASE_WRITE_KEY =
+  env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY;
 
-if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-  console.error("❌ VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set in .env");
+if (!SUPABASE_URL || !SUPABASE_WRITE_KEY) {
+  console.error("❌ SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY must be set in .env");
   process.exit(1);
 }
+if (!env.SUPABASE_SECRET_KEY && !env.SUPABASE_SERVICE_ROLE_KEY) {
+  console.warn("⚠️ Using VITE_SUPABASE_ANON_KEY. After applying supabase/security_hardening.sql, set SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY for bulk imports.");
+}
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_WRITE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
 // ── 2. City bounding boxes (centre ± ~6km) ───────────────────────────────────
 // Overpass bbox order is (south, west, north, east).

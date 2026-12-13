@@ -1,6 +1,6 @@
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
-const REQUEST_TIMEOUT_MS = 30000;
+const REQUEST_TIMEOUT_MS = 24000;
 // resolveCities() can legitimately auto-select seven stops for 8-11 days and
 // nine stops for longer trips. User-picked routes remain capped at six there.
 const MAX_PLANNER_CITIES = 9;

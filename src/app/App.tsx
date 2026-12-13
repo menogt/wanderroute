@@ -44,8 +44,10 @@ const SCREEN_KEY = "wanderroute_screen";
 
 export default function App({ openStudio = false, recoveredTrip }: { openStudio?: boolean; recoveredTrip?: PlanningV2Session }) {
   const [screen, setScreen] = useState<Screen>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("admin")) return "admin";
     const saved = localStorage.getItem(SCREEN_KEY) as Screen | null;
-    return openStudio || window.location.search === "?plan" ? PRIMARY_PLANNER_SCREEN : restoreScreen(saved);
+    return openStudio || params.has("plan") ? PRIMARY_PLANNER_SCREEN : restoreScreen(saved);
   });
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -356,7 +358,7 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
         <TopNav
           screen={screen}
           navigate={navigate}
-          showAdmin={bp === "desktop"}
+          showAdmin={bp === "desktop" && (screen === "admin" || new URLSearchParams(window.location.search).has("admin"))}
           onOpenTrips={() => setDrawerOpen(true)}
         />
       )}

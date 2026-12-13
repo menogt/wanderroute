@@ -2,11 +2,14 @@ import { supabase, type DbPlace } from "./supabase";
 import { HOTELS_BY_CITY } from "../components/rl/data";
 import type { TravelStyle } from "../components/rl/types";
 
-// Generate a unique device ID so trips are tied to this browser
+// Generate a cryptographically random device ID so trips are tied to this browser
 export function getDeviceId(): string {
   let id = localStorage.getItem("wanderroute_device_id");
   if (!id) {
-    id = "dev_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const uuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    id = `dev_${uuid}`;
     localStorage.setItem("wanderroute_device_id", id);
   }
   return id;
