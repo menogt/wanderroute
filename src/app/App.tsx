@@ -290,6 +290,14 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
     navigate(PRIMARY_PLANNER_SCREEN);
   };
 
+  const startPlannerWithBrief = (briefSeed: TripBriefV1, places: RequestedPlace[] = []) => {
+    if (generationGate.current.isActive()) return;
+    setPlannerSeed(places);
+    setV2Issues([]);
+    setV2Session(previous => ({ ...previous, view: "brief", brief: briefSeed }));
+    navigate(PRIMARY_PLANNER_SCREEN);
+  };
+
   const customizeSharedPlan = (cities: string[]) => {
     const snapshot = sharedPlan;
     clearSharedTrip();
@@ -325,7 +333,7 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
     />
   ) : (
     <>
-      {screen === "home" && <HomeScreen navigate={navigate} onStartPlanner={startPlannerFromHome} initialPlaces={plannerSeed} />}
+      {screen === "home" && <HomeScreen navigate={navigate} onStartPlanner={startPlannerFromHome} onStartBrief={startPlannerWithBrief} initialPlaces={plannerSeed} />}
       {screen === CLASSIC_PLANNER_SCREEN && (
         <PlannerScreen onGenerate={handleGenerate} navigate={navigate} initialCity={cityToAdd} initialInputs={lastInputs} initialMonth={lastMonth} generating={isLoading} />
       )}
@@ -366,7 +374,7 @@ export default function App({ openStudio = false, recoveredTrip }: { openStudio?
           onUndo={() => { if (!v2DetailBusy) setV2Session(undoPlanningV2Edit); }}
           onRedo={() => { if (!v2DetailBusy) setV2Session(redoPlanningV2Edit); }} />}
       {(screen === "itinerary" || screen === "costs" || screen === "share") && !itinerary && (
-        <HomeScreen navigate={navigate} onStartPlanner={startPlannerFromHome} initialPlaces={plannerSeed} />
+        <HomeScreen navigate={navigate} onStartPlanner={startPlannerFromHome} onStartBrief={startPlannerWithBrief} initialPlaces={plannerSeed} />
       )}
     </>
   );

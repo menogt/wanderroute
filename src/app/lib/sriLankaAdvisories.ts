@@ -68,6 +68,16 @@ export function poyaAdvisoryForDate(isoDate: string | undefined): PoyaAdvisory |
   };
 }
 
+/** Return official Full-Moon Poya holiday(s) falling in a given calendar month (1..12). */
+export function poyaDatesForMonth(month: number, year = 2026): PoyaAdvisory[] {
+  if (!Number.isInteger(month) || month < 1 || month > 12) return [];
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+  return Object.entries(POYA_CALENDAR)
+    .filter(([date]) => date.startsWith(prefix))
+    .map(([date]) => poyaAdvisoryForDate(date)!)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function hillCountryRailAdvisory(fromCity: string | undefined, toCity: string | undefined): RailAdvisory | null {
   if (!fromCity || !toCity) return null;
   const a = fromCity.trim().toLowerCase();
