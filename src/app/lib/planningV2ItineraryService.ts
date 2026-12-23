@@ -61,7 +61,8 @@ export async function requestAiActivityPlan(brief: TripBriefV1, route: Candidate
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(() => controller.abort(), 28_000);
+  // Fast models answer in seconds; the server's slow last-resort backup (NVIDIA) can take up to 55 s.
+  const timeout = setTimeout(() => controller.abort(), 60_000);
   try {
     const response = await fetch("/api/generate-v2-itinerary", { method: "POST", signal: controller.signal,
       headers: { "Content-Type": "application/json" },

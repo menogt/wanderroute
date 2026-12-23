@@ -1,6 +1,7 @@
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
 // Free Groq backups, tried in order. Each model has its own free limit (8K tokens a minute, checked
 // 21 Nov 2026), so each adds about one full plan a minute. Llama 3.x and Qwen3-32B were shut down in 2026.
@@ -17,6 +18,13 @@ const GROQ_REQUEST_TOKEN_LIMIT = 7_800;
 const DEADLINE_MS = 23_000;
 const FIRST_PROVIDER_TIMEOUT_MS = 10_500;
 const FALLBACK_PROVIDER_TIMEOUT_MS = 7_500;
+// NVIDIA Nemotron (build.nvidia.com free tier, tested 23 Dec 2026) is the last resort after Gemini and Groq:
+// valid, full plans every time and 40 requests a minute, but 15-70 s per plan, so it gets its own longer
+// window and only runs when the fast models have failed. The browser waits 60 s and Vercel allows 60 s.
+// NVIDIA_MODEL picks the model; NVIDIA_MODEL=none turns it off.
+const NVIDIA_DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+const SLOW_BACKUP_DEADLINE_MS = 55_000;
+const SLOW_BACKUP_MIN_MS = 15_000;
 const MAX_BODY_BYTES = 100_000;
 const MAX_PLACES = 15;
 
@@ -147,7 +155,7 @@ function groqBackups() {
 
 /**
  * Gemini first (free tier, handles 14 to 21 day trips and bursts), then Groq (free tier; its limits are per
- * model, so the backup Groq models absorb bursts), all at no cost.
+ * model, so the backup Groq models absorb bursts), then NVIDIA Nemotron as a slow last resort, all at no cost.
  * OpenRouter is an optional paid fallback, used only when OPENROUTER_API_KEY is set.
  */
 function providers() {
@@ -159,6 +167,12 @@ function providers() {
   if (groq) for (const model of [MODEL, ...groqBackups()]) list.push({ name: model === MODEL ? "groq" : `groq:${model}`,
     url: GROQ_URL, key: groq, extra: groqOptions(model), errorCode: "GROQ_API_ERROR", timeoutCode: "GROQ_TIMEOUT",
     requestTokenLimit: GROQ_REQUEST_TOKEN_LIMIT });
+  const nvidia = process.env.NVIDIA_API_KEY?.trim();
+  const nvidiaModel = process.env.NVIDIA_MODEL?.trim() || NVIDIA_DEFAULT_MODEL;
+  // Thinking off: Nemotron is slow enough without it, and its reasoning text breaks JSON mode.
+  if (nvidia && nvidiaModel !== "none") list.push({ name: `nvidia:${nvidiaModel}`, url: NVIDIA_URL, key: nvidia,
+    extra: { model: nvidiaModel, chat_template_kwargs: { enable_thinking: false } },
+    errorCode: "NVIDIA_API_ERROR", timeoutCode: "NVIDIA_TIMEOUT", slowBackup: true });
   const openrouter = process.env.OPENROUTER_API_KEY?.trim();
   if (openrouter) list.push({ name: "openrouter", url: OPENROUTER_URL, key: openrouter,
     extra: { model: process.env.OPENROUTER_MODEL?.trim() || MODEL, reasoning: { effort: "low" },
@@ -223,11 +237,19 @@ export const handler = async event => {
   let result;
   let servedBy;
   for (const [index, provider] of list.entries()) {
-    const remaining = DEADLINE_MS - (Date.now() - started);
-    if (remaining < 3_000) break;
-    const isLast = index === list.length - 1;
-    const cap = index === 0 ? FIRST_PROVIDER_TIMEOUT_MS : FALLBACK_PROVIDER_TIMEOUT_MS;
-    result = await attempt(provider, request, isLast ? Math.min(cap + 2_000, remaining) : Math.min(cap, remaining));
+    let timeoutMs;
+    if (provider.slowBackup) {
+      // The slow backup has its own, longer window; it is skipped when too little of it is left.
+      timeoutMs = SLOW_BACKUP_DEADLINE_MS - (Date.now() - started);
+      if (timeoutMs < SLOW_BACKUP_MIN_MS) { console.info("[generate-v2] skipped: no time left for the slow backup", { provider: provider.name }); continue; }
+    } else {
+      const remaining = DEADLINE_MS - (Date.now() - started);
+      if (remaining < 3_000) continue;
+      const isLast = index === list.length - 1;
+      const cap = index === 0 ? FIRST_PROVIDER_TIMEOUT_MS : FALLBACK_PROVIDER_TIMEOUT_MS;
+      timeoutMs = isLast ? Math.min(cap + 2_000, remaining) : Math.min(cap, remaining);
+    }
+    result = await attempt(provider, request, timeoutMs);
     if (result.status === 200) {
       servedBy = provider.extra.model;
       if (index > 0) console.info("[generate-v2] served by fallback", { provider: provider.name });

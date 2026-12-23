@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handler } from "../../../netlify/functions/generate-v2-itinerary.js";
 
-const KEYS = ["GEMINI_API_KEY", "GEMINI_MODEL", "GROQ_API_KEY", "GROQ_FALLBACK_MODEL", "OPENROUTER_API_KEY"] as const;
+const KEYS = ["GEMINI_API_KEY", "GEMINI_MODEL", "GROQ_API_KEY", "GROQ_FALLBACK_MODEL", "OPENROUTER_API_KEY", "NVIDIA_API_KEY", "NVIDIA_MODEL"] as const;
 
 /** A request of `days` days, each with `perDay` candidate places carrying long, database-like IDs. */
 function tripRequest(days: number, perDay = 6) {
@@ -100,4 +100,44 @@ test("the reply allowance grows with the trip, and Groq gets only the room its l
   assert.equal(geminiShort, 1_200 + 220 * 3);
   assert.equal(geminiLong, 1_200 + 220 * 14);
   assert.ok(groqLong < geminiLong && groqLong > 400 + 120 * 14, `groq allowance ${groqLong}`);
+});
+
+test("NVIDIA Nemotron is the last resort: used only after Gemini and Groq fail, with thinking off", async () => {
+  const request = tripRequest(3);
+  const calls: { host: string; body: any }[] = [];
+  const env = { GEMINI_API_KEY: "gemini-test", GROQ_API_KEY: "groq-test", NVIDIA_API_KEY: "nvidia-test" };
+  await withEnv(env, (async (url: string, init: RequestInit) => {
+    calls.push({ host: new URL(url).hostname, body: JSON.parse(String(init.body)) });
+    return url.includes("nvidia")
+      ? new Response(JSON.stringify({ choices: [{ message: { content: validReply(request) } }] }), { status: 200 })
+      : new Response(JSON.stringify({ error: { code: "rate_limit_exceeded" } }), { status: 429 });
+  }) as typeof fetch, async () => {
+    const response = await handler({ httpMethod: "POST", body: JSON.stringify(request) });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(calls.map(call => call.host), ["generativelanguage.googleapis.com", "api.groq.com", "api.groq.com", "api.groq.com", "integrate.api.nvidia.com"]);
+    const nvidia = calls[calls.length - 1].body;
+    assert.equal(nvidia.model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
+    assert.deepEqual(nvidia.chat_template_kwargs, { enable_thinking: false });
+    assert.equal(nvidia.reasoning_effort, undefined);
+    assert.equal(response.headers["X-WanderRoute-Model"], "nvidia/nemotron-3.5-super-vl-120b-a12b");
+
+    process.env.NVIDIA_MODEL = "none";
+    calls.length = 0;
+    const off = await handler({ httpMethod: "POST", body: JSON.stringify(request) });
+    assert.equal(off.statusCode, 502);
+    assert.ok(!calls.some(call => call.host.includes("nvidia")));
+  });
+});
+
+test("NVIDIA is never called when a fast model answers", async () => {
+  const request = tripRequest(3);
+  const hosts: string[] = [];
+  await withEnv({ GEMINI_API_KEY: "gemini-test", NVIDIA_API_KEY: "nvidia-test", NVIDIA_MODEL: "nvidia/nemotron-3-ultra-550b-a55b" }, (async (url: string) => {
+    hosts.push(new URL(url).hostname);
+    return new Response(JSON.stringify({ choices: [{ message: { content: validReply(request) } }] }), { status: 200 });
+  }) as typeof fetch, async () => {
+    const response = await handler({ httpMethod: "POST", body: JSON.stringify(request) });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(hosts, ["generativelanguage.googleapis.com"]);
+  });
 });
